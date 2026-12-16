@@ -331,7 +331,7 @@ class ProgramRuleVariableStoreTest extends PostgresIntegrationTestBase {
 
   @Test
   @DisplayName("created is not updatable, lastUpdated is")
-  void testCreatedIsNotUpdatable() {
+  void testCreatedIsNotUpdatableAndLastUpdatedIs() {
     EntityPersister persister = persister();
     boolean[] updatable = persister.getPropertyUpdateability();
 

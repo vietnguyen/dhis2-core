@@ -97,7 +97,7 @@ class ProgramRuleVariableControllerTest extends PostgresControllerIntegrationTes
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
-  void testSchemaPropertiesPersistedAndRequired() {
+  void testSchemaReportsPropertiesLengthsAndRequiredFields() {
     JsonArray properties =
         GET("/schemas/programRuleVariable").content(HttpStatus.OK).getArray("properties");
 
@@ -152,7 +152,7 @@ class ProgramRuleVariableControllerTest extends PostgresControllerIntegrationTes
   }
 
   @Test
-  void testImportWritesEveryColumnAndReimportKeepsTheRows() {
+  void testImportWritesTheVariableColumnsAndReimportKeepsTheRows() {
     importMetadata();
 
     Map<String, Object> stageVariable = new HashMap<>();
@@ -291,20 +291,17 @@ class ProgramRuleVariableControllerTest extends PostgresControllerIntegrationTes
         "OK",
         POST("/metadata", METADATA).content(HttpStatus.OK).getString("status").string(),
         "metadata import");
-    startNewRequestSession();
-    entityManagerFactory.getCache().evictAll();
+    startNewSessionWithEmptyCache();
   }
 
   /** The variable as served in a new session, read from the database. */
   private JsonObject getVariable(String uid) {
-    startNewRequestSession();
-    entityManagerFactory.getCache().evictAll();
+    startNewSessionWithEmptyCache();
     return GET("/programRuleVariables/{uid}", uid).content(HttpStatus.OK);
   }
 
   private Set<String> programVariableUids() {
-    startNewRequestSession();
-    entityManagerFactory.getCache().evictAll();
+    startNewSessionWithEmptyCache();
     return GET("/programs/{uid}", PROGRAM_UID)
         .content(HttpStatus.OK)
         .getArray("programRuleVariables")
@@ -312,6 +309,12 @@ class ProgramRuleVariableControllerTest extends PostgresControllerIntegrationTes
         .stream()
         .map(v -> v.getString("id").string())
         .collect(Collectors.toSet());
+  }
+
+  /** Later reads must hit the database, not the session or second-level cache. */
+  private void startNewSessionWithEmptyCache() {
+    startNewRequestSession();
+    entityManagerFactory.getCache().evictAll();
   }
 
   private Map<String, Object> row(String uid) {
