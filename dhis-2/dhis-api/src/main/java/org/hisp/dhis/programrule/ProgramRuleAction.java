@@ -104,9 +104,9 @@ import org.hisp.dhis.user.sharing.Sharing;
  *
  * <p>The programruleaction table has no name, userid, sharing or attributevalues column, so this
  * entity implements {@link IdentifiableObject} directly instead of extending {@code
- * BaseMetadataObject} (which maps {@code createdBy} to userid). The name is kept in memory only, as
- * before, because equality of not yet saved actions depends on it. The other unsupported properties
- * are no-op stubs at the end of the class.
+ * BaseMetadataObject} (which maps {@code createdBy} to userid). The name is kept in memory only,
+ * because equality of actions that are not saved yet depends on it. The other unsupported
+ * properties are no-op stubs at the end of the class.
  *
  * @author Markus Bekken
  */

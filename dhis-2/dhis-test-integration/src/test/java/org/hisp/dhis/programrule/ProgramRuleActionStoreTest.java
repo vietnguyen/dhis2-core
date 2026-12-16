@@ -455,8 +455,8 @@ class ProgramRuleActionStoreTest extends PostgresIntegrationTestBase {
   }
 
   @Test
-  @DisplayName("the default evaluation environments are stored as both environments")
-  void testDefaultEnvironmentsRoundTrip() {
+  @DisplayName("the default evaluation environments and evaluation time are stored and read back")
+  void testDefaultEnvironmentsAndEvaluationTimeRoundTrip() {
     ProgramRuleAction action = createProgramRuleAction('e', programRuleA);
     actionStore.save(action);
     entityManager.flush();

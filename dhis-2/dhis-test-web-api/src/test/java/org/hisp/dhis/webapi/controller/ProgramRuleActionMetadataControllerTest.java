@@ -345,6 +345,9 @@ class ProgramRuleActionMetadataControllerTest extends PostgresControllerIntegrat
     assertEquals("Changed key", row.get("content"));
     assertEquals(5, row.get("priority"));
     assertEquals("ON_DATA_ENTRY", row.get("evaluationtime"));
+    assertEquals(
+        "[{\"value\": \"Cle\", \"locale\": \"fr\", \"property\": \"CONTENT\"}]",
+        row.get("translations"));
     assertEquals("PRA_KV_PAIR", row.get("code"));
     assertEquals(RULE_UID, row.get("programrule"));
     assertEquals("programindicator=praIndica01,legendset=praLegend01", row.get("references"));
