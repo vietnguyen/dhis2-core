@@ -131,7 +131,7 @@ public class ProgramRule extends BaseIdentifiableObject implements MetadataObjec
   }
 
   @JsonProperty
-  @JsonSerialize(contentAs = BaseIdentifiableObject.class)
+  @JsonSerialize(contentAs = IdentifiableObject.class)
   @JacksonXmlElementWrapper(localName = "programRuleActions", namespace = DxfNamespaces.DXF_2_0)
   @JacksonXmlProperty(localName = "programRuleAction", namespace = DxfNamespaces.DXF_2_0)
   public Set<ProgramRuleAction> getProgramRuleActions() {
