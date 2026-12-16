@@ -33,6 +33,22 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
 import java.util.Date;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -50,29 +66,74 @@ import org.hisp.dhis.period.Period;
  * @author Quang Nguyen
  * @author Halvdan Hoem Grelland
  */
+@Entity
+@Table(
+    name = "datavalueaudit",
+    indexes = @Index(name = "id_datavalueaudit_created", columnList = "created"))
 @Setter
 @EqualsAndHashCode
 @ToString
 public class DataValueChangelog {
 
-  @Getter @ToString.Exclude @EqualsAndHashCode.Exclude private long id;
+  @Id
+  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "datavalueaudit_sequence")
+  @SequenceGenerator(
+      name = "datavalueaudit_sequence",
+      sequenceName = "datavalueaudit_sequence",
+      allocationSize = 1)
+  @Column(name = "datavalueauditid")
+  @Getter
+  @ToString.Exclude
+  @EqualsAndHashCode.Exclude
+  private long id;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "dataelementid",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_datavalueaudit_dataelementid"))
   private DataElement dataElement;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "periodid",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_datavalueaudit_periodid"))
   private Period period;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "organisationunitid",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_datavalueaudit_organisationunitid"))
   private OrganisationUnit organisationUnit;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "categoryoptioncomboid",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_datavalueaudit_categoryoptioncomboid"))
   private CategoryOptionCombo categoryOptionCombo;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "attributeoptioncomboid",
+      nullable = false,
+      foreignKey = @ForeignKey(name = "fk_datavalueaudit_attributeoptioncomboid"))
   private CategoryOptionCombo attributeOptionCombo;
 
+  @Column(name = "value", length = 50000)
   private String value;
 
+  @Column(name = "modifiedby", length = 100)
   private String modifiedBy;
 
+  @Column(name = "created")
+  @Temporal(TemporalType.TIMESTAMP)
   private Date created;
 
+  @Column(name = "audittype", length = 100, nullable = false)
+  @Enumerated(EnumType.STRING)
   private DataValueChangelogType type;
 
   @JsonProperty
