@@ -39,6 +39,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.sql.Timestamp;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -215,26 +216,11 @@ class DataValueChangelogMappingTest extends PostgresIntegrationTestBase {
     String[] names = persister.getPropertyNames();
     boolean[] nullable = persister.getPropertyNullability();
 
-    Set<String> notNull =
-        Set.of(
-            "dataElement",
-            "period",
-            "organisationUnit",
-            "categoryOptionCombo",
-            "attributeOptionCombo",
-            "type");
-    assertEquals(
-        Set.of(
-            "dataElement",
-            "period",
-            "organisationUnit",
-            "categoryOptionCombo",
-            "attributeOptionCombo",
-            "value",
-            "created",
-            "modifiedBy",
-            "type"),
-        Set.of(names));
+    Set<String> notNull = new HashSet<>(REFERENCES);
+    notNull.add("type");
+    Set<String> mapped = new HashSet<>(notNull);
+    mapped.addAll(List.of("value", "created", "modifiedBy"));
+    assertEquals(mapped, Set.of(names));
     for (int i = 0; i < names.length; i++) {
       assertEquals(!notNull.contains(names[i]), nullable[i], names[i]);
     }

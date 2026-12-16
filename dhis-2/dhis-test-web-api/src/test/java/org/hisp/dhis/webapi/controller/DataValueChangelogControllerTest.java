@@ -102,7 +102,7 @@ class DataValueChangelogControllerTest extends PostgresControllerIntegrationTest
     String url = format("/dataValues?de=%s&pe=202101&ou=%s&co=%s", de, ou, coc);
     for (String value : List.of("first", "second")) {
       assertStatus(HttpStatus.CREATED, POST(url + "&value=" + value));
-      // like a new request, the next write loads the stored value, which is what logs a change
+      // each write fires the datavalue audit trigger, which records one change log row
       dbmsManager.flushSession();
       dbmsManager.clearSession();
     }
@@ -145,7 +145,8 @@ class DataValueChangelogControllerTest extends PostgresControllerIntegrationTest
   }
 
   @Test
-  @DisplayName("The schema marks the references and the type required and keeps column lengths")
+  @DisplayName(
+      "The schema marks the references and the type required and reports the mapped lengths")
   void testSchemaProperties() {
     Schema schema = schemaService.getSchema(DataValueChangelog.class);
 
