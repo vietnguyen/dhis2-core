@@ -43,12 +43,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.Set;
-import org.hisp.dhis.attribute.AttributeValues;
 import org.hisp.dhis.dataelement.DataElement;
 import org.hisp.dhis.programrule.ProgramRuleVariable;
 import org.hisp.dhis.security.acl.Access;
 import org.hisp.dhis.trackedentity.TrackedEntityAttribute;
-import org.hisp.dhis.user.sharing.Sharing;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -80,16 +78,12 @@ class ProgramRuleVariableTest {
     assertTrue(notEqualsOrBothNull(original.getCode(), copy.getCode()));
 
     assertEquals("rule name", copy.getName());
-    assertEquals(original.getPublicAccess(), copy.getPublicAccess());
     assertEquals(original.getAccess(), copy.getAccess());
-    assertEquals(original.getAttributeValues(), copy.getAttributeValues());
     assertEquals(original.getAttribute(), copy.getAttribute());
     assertEquals(original.getSourceType(), copy.getSourceType());
     assertEquals(original.getDataElement(), copy.getDataElement());
     assertEquals(original.getUseCodeForOptionSet(), copy.getUseCodeForOptionSet());
     assertEquals(original.getValueType(), copy.getValueType());
-    assertEquals(original.getSharing(), copy.getSharing());
-    assertEquals(original.getPublicAccess(), copy.getPublicAccess());
     assertEquals(copyStageUid, copy.getProgramStage().getUid());
   }
 
@@ -114,7 +108,38 @@ class ProgramRuleVariableTest {
   @Test
   void testExpectedFieldCount() {
     Field[] allClassFieldsIncludingInherited = getAllFields(ProgramRuleVariable.class);
-    assertEquals(21, allClassFieldsIncludingInherited.length);
+    assertEquals(17, allClassFieldsIncludingInherited.length);
+  }
+
+  @Test
+  void testEqualsAndHashCodeCompareUidCodeAndName() {
+    ProgramRuleVariable variable = getVariable("prvEquals01", "PRV_EQ", "equals_var");
+
+    assertEquals(variable, getVariable("prvEquals01", "PRV_EQ", "equals_var"));
+    assertEquals(
+        variable.hashCode(), getVariable("prvEquals01", "PRV_EQ", "equals_var").hashCode());
+    assertNotEquals(variable, getVariable("prvEquals02", "PRV_EQ", "equals_var"));
+    assertNotEquals(variable, getVariable("prvEquals01", "PRV_OTHER", "equals_var"));
+    assertNotEquals(variable, getVariable("prvEquals01", "PRV_EQ", "other_var"));
+  }
+
+  @Test
+  void testNullTranslationsAreStoredAsEmptySet() {
+    ProgramRuleVariable variable = new ProgramRuleVariable();
+    variable.setName("translated_var");
+
+    variable.setTranslations(null);
+
+    assertEquals(Set.of(), variable.getTranslations());
+    assertEquals("translated_var", variable.getDisplayName());
+  }
+
+  private static ProgramRuleVariable getVariable(String uid, String code, String name) {
+    ProgramRuleVariable variable = new ProgramRuleVariable();
+    variable.setUid(uid);
+    variable.setCode(code);
+    variable.setName(name);
+    return variable;
   }
 
   private ProgramRuleVariable getNewProgramRuleVariable(
@@ -122,13 +147,10 @@ class ProgramRuleVariableTest {
     ProgramRuleVariable prv = new ProgramRuleVariable();
     prv.setAccess(new Access());
     prv.setAttribute(new TrackedEntityAttribute());
-    prv.setAttributeValues(AttributeValues.empty());
     prv.setDataElement(new DataElement());
     prv.setName("rule name");
-    prv.setPublicAccess("rw------");
     prv.setProgram(program);
     prv.setProgramStage(programStage);
-    prv.setSharing(Sharing.builder().publicAccess("yes").owner("admin").build());
     prv.setSourceType(DATAELEMENT_CURRENT_EVENT);
     prv.setTranslations(Set.of());
     prv.setUseCodeForOptionSet(true);
