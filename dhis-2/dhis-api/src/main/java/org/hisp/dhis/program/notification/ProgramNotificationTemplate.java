@@ -29,56 +29,182 @@
  */
 package org.hisp.dhis.program.notification;
 
+import static org.hisp.dhis.hibernate.HibernateProxyUtils.getRealClass;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlElementWrapper;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
 import com.google.common.base.MoreObjects;
 import com.google.common.collect.Sets;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
+import jakarta.persistence.Transient;
+import java.util.Date;
+import java.util.Objects;
 import java.util.Set;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+import org.hibernate.annotations.Type;
+import org.hisp.dhis.attribute.AttributeValues;
+import org.hisp.dhis.attribute.AttributeValuesDeserializer;
+import org.hisp.dhis.attribute.AttributeValuesSerializer;
+import org.hisp.dhis.audit.AuditAttribute;
+import org.hisp.dhis.common.BaseIdentifiableObject;
 import org.hisp.dhis.common.DeliveryChannel;
 import org.hisp.dhis.common.DxfNamespaces;
+import org.hisp.dhis.common.IdScheme;
+import org.hisp.dhis.common.IdentifiableObject;
+import org.hisp.dhis.common.IdentifiableProperty;
 import org.hisp.dhis.common.MetadataObject;
-import org.hisp.dhis.common.NotificationTemplateObject;
+import org.hisp.dhis.common.OpenApi;
+import org.hisp.dhis.common.Sortable;
+import org.hisp.dhis.common.TranslationProperty;
+import org.hisp.dhis.common.annotation.Description;
 import org.hisp.dhis.dataelement.DataElement;
+import org.hisp.dhis.notification.NotificationTemplate;
 import org.hisp.dhis.schema.PropertyType;
+import org.hisp.dhis.schema.annotation.Gist;
+import org.hisp.dhis.schema.annotation.Gist.Include;
 import org.hisp.dhis.schema.annotation.Property;
+import org.hisp.dhis.schema.annotation.Property.Value;
 import org.hisp.dhis.schema.annotation.PropertyRange;
+import org.hisp.dhis.schema.annotation.PropertyTransformer;
+import org.hisp.dhis.schema.transformer.UserPropertyTransformer;
+import org.hisp.dhis.security.acl.Access;
 import org.hisp.dhis.trackedentity.TrackedEntityAttribute;
+import org.hisp.dhis.translation.Translatable;
+import org.hisp.dhis.translation.Translation;
+import org.hisp.dhis.user.User;
 import org.hisp.dhis.user.UserGroup;
+import org.hisp.dhis.user.sharing.Sharing;
 
 /**
+ * Notification template for program and program stage events.
+ *
+ * <p>The table has no {@code userid}, sharing or attribute values columns, so this entity
+ * implements {@link IdentifiableObject} directly instead of extending {@code BaseMetadataObject}.
+ * The unsupported properties are no-op stubs at the end of the class.
+ *
  * @author Halvdan Hoem Grelland
  */
+@Entity
+@Table(name = "programnotificationtemplate")
 @JacksonXmlRootElement(namespace = DxfNamespaces.DXF_2_0)
-public class ProgramNotificationTemplate extends NotificationTemplateObject
-    implements MetadataObject {
+public class ProgramNotificationTemplate
+    implements IdentifiableObject, MetadataObject, NotificationTemplate {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.SEQUENCE)
+  @Column(name = "programnotificationtemplateid")
+  private long id;
+
+  @AuditAttribute
+  @Column(name = "uid", unique = true, nullable = false, length = 11)
+  private String uid;
+
+  @AuditAttribute
+  @Column(name = "code", unique = true, length = 50)
+  private String code;
+
+  @Column(name = "created", nullable = false, updatable = false)
+  @Temporal(TemporalType.TIMESTAMP)
+  private Date created;
+
+  @Column(name = "lastupdated", nullable = false)
+  @Temporal(TemporalType.TIMESTAMP)
+  private Date lastUpdated;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "lastupdatedby", foreignKey = @ForeignKey(name = "fk_lastupdateby_userid"))
+  private User lastUpdatedBy;
+
+  @Column(name = "name", nullable = false, length = 230)
+  private String name;
+
+  @Column(name = "subjecttemplate", length = 100)
   private String subjectTemplate;
 
+  @Type(type = "text")
+  @Column(name = "messagetemplate", nullable = false, columnDefinition = "text")
   private String messageTemplate;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "notificationtrigger")
   private NotificationTrigger notificationTrigger = NotificationTrigger.COMPLETION;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "notificationrecipienttype")
   private ProgramNotificationRecipient notificationRecipient =
       ProgramNotificationRecipient.USER_GROUP;
 
+  @ElementCollection
+  @Fetch(FetchMode.SELECT)
+  @CollectionTable(
+      name = "programnotificationtemplate_deliverychannel",
+      joinColumns = @JoinColumn(name = "programnotificationtemplatedeliverychannelid"))
+  @Enumerated(EnumType.STRING)
+  @Column(name = "deliverychannel")
   private Set<DeliveryChannel> deliveryChannels = Sets.newHashSet();
 
+  @Column(name = "notifyusersinhierarchyonly")
   private Boolean notifyUsersInHierarchyOnly;
 
+  @Column(name = "notifyparentorganisationunitonly")
   private Boolean notifyParentOrganisationUnitOnly;
 
+  @Column(name = "sendrepeatable", nullable = false)
   private boolean sendRepeatable;
+
+  @Embedded private TranslationProperty translations = new TranslationProperty();
+
+  /** Link to this object in the API, set when it is rendered by the web layer. */
+  @Transient private transient String href;
+
+  /** Access information for this object. Applies to current user. */
+  @Transient private transient Access access;
 
   // -------------------------------------------------------------------------
   // Conditionally relevant properties
   // -------------------------------------------------------------------------
 
+  @Column(name = "relativeScheduledDays")
   private Integer relativeScheduledDays = null;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "usergroupid",
+      foreignKey = @ForeignKey(name = "fk_programstagenotification_usergroup"))
   private UserGroup recipientUserGroup = null;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "trackedentityattributeid",
+      foreignKey = @ForeignKey(name = "fk_programstagenotification_trackedentityattributeid"))
   private TrackedEntityAttribute recipientProgramAttribute = null;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "dataelementid",
+      foreignKey = @ForeignKey(name = "fk_programstagenotification_dataelementid"))
   private DataElement recipientDataElement = null;
 
   // -------------------------------------------------------------------------
@@ -112,6 +238,7 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
   // Getters and setters
   // -------------------------------------------------------------------------
 
+  @Override
   @JsonProperty
   @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
   public String getSubjectTemplate() {
@@ -122,6 +249,15 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
     this.subjectTemplate = subjectTemplate;
   }
 
+  @Override
+  @JsonProperty
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  @Translatable(propertyName = "subjectTemplate", key = "SUBJECT_TEMPLATE")
+  public String getDisplaySubjectTemplate() {
+    return translationProperty().getTranslation("SUBJECT_TEMPLATE", getSubjectTemplate());
+  }
+
+  @Override
   @PropertyRange(min = 1, max = 10000)
   @JsonProperty
   @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
@@ -131,6 +267,14 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
 
   public void setMessageTemplate(String messageTemplate) {
     this.messageTemplate = messageTemplate;
+  }
+
+  @Override
+  @JsonProperty
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  @Translatable(propertyName = "messageTemplate", key = "MESSAGE_TEMPLATE")
+  public String getDisplayMessageTemplate() {
+    return translationProperty().getTranslation("MESSAGE_TEMPLATE", getMessageTemplate());
   }
 
   @JsonProperty
@@ -153,6 +297,7 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
     this.notificationRecipient = notificationRecipient;
   }
 
+  @Override
   @JsonProperty
   @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
   public Set<DeliveryChannel> getDeliveryChannels() {
@@ -205,6 +350,7 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
     this.recipientDataElement = dataElement;
   }
 
+  @Override
   @JsonProperty
   @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
   public Boolean getNotifyUsersInHierarchyOnly() {
@@ -215,6 +361,7 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
     this.notifyUsersInHierarchyOnly = notifyUsersInHierarchyOnly;
   }
 
+  @Override
   @JsonProperty
   @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
   public Boolean getNotifyParentOrganisationUnitOnly() {
@@ -235,6 +382,221 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
     this.sendRepeatable = sendRepeatable;
   }
 
+  // -------------------------------------------------------------------------
+  // IdentifiableObject implementation
+  // -------------------------------------------------------------------------
+
+  @Override
+  @JsonIgnore
+  public long getId() {
+    return id;
+  }
+
+  @Override
+  public void setId(long id) {
+    this.id = id;
+  }
+
+  @Override
+  @JsonProperty(value = "id")
+  @JacksonXmlProperty(localName = "id", isAttribute = true)
+  @Description("The Unique Identifier for this Object.")
+  @Property(value = PropertyType.IDENTIFIER, required = Value.FALSE)
+  @PropertyRange(min = 11, max = 11)
+  public String getUid() {
+    return uid;
+  }
+
+  @Override
+  public void setUid(String uid) {
+    this.uid = uid;
+  }
+
+  @Override
+  @JsonProperty
+  @JacksonXmlProperty(isAttribute = true)
+  @Description("The unique code for this Object.")
+  @Property(PropertyType.IDENTIFIER)
+  public String getCode() {
+    return code;
+  }
+
+  @Override
+  public void setCode(String code) {
+    this.code = code;
+  }
+
+  @Override
+  @JsonProperty
+  @JacksonXmlProperty(isAttribute = true)
+  @Description("The name of this Object. Required and unique.")
+  @PropertyRange(min = 1)
+  public String getName() {
+    return name;
+  }
+
+  @Override
+  public void setName(String name) {
+    this.name = name;
+  }
+
+  @Override
+  @Sortable(whenPersisted = false)
+  @JsonProperty
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  @Translatable(propertyName = "name", key = "NAME")
+  public String getDisplayName() {
+    return translationProperty().getTranslation("NAME", getName());
+  }
+
+  @Override
+  @JsonProperty
+  @JacksonXmlProperty(isAttribute = true)
+  @Description("The date this object was created.")
+  @Property(value = PropertyType.DATE, required = Value.FALSE)
+  public Date getCreated() {
+    return created;
+  }
+
+  @Override
+  public void setCreated(Date created) {
+    this.created = created;
+  }
+
+  @Override
+  @JsonProperty
+  @JacksonXmlProperty(isAttribute = true)
+  @Description("The date this object was last updated.")
+  @Property(value = PropertyType.DATE, required = Value.FALSE)
+  public Date getLastUpdated() {
+    return lastUpdated;
+  }
+
+  @Override
+  public void setLastUpdated(Date lastUpdated) {
+    this.lastUpdated = lastUpdated;
+  }
+
+  @Override
+  @OpenApi.Property(UserPropertyTransformer.UserDto.class)
+  @JsonProperty
+  @JsonSerialize(using = UserPropertyTransformer.JacksonSerialize.class)
+  @JsonDeserialize(using = UserPropertyTransformer.JacksonDeserialize.class)
+  @PropertyTransformer(UserPropertyTransformer.class)
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  public User getLastUpdatedBy() {
+    return lastUpdatedBy;
+  }
+
+  @Override
+  public void setLastUpdatedBy(User lastUpdatedBy) {
+    this.lastUpdatedBy = lastUpdatedBy;
+  }
+
+  @Override
+  @Gist(included = Include.FALSE)
+  @Sortable(value = false)
+  @JsonProperty
+  @JacksonXmlElementWrapper(localName = "translations", namespace = DxfNamespaces.DXF_2_0)
+  @JacksonXmlProperty(localName = "translation", namespace = DxfNamespaces.DXF_2_0)
+  public Set<Translation> getTranslations() {
+    return translationProperty().getTranslations();
+  }
+
+  @Override
+  public void setTranslations(Set<Translation> translations) {
+    translationProperty().setTranslations(translations);
+  }
+
+  /**
+   * Hibernate sets the embedded property to null when the nullable {@code translations} column is
+   * null.
+   */
+  private TranslationProperty translationProperty() {
+    if (translations == null) {
+      translations = new TranslationProperty();
+    }
+
+    return translations;
+  }
+
+  @Override
+  @Sortable(value = false)
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  @JacksonXmlProperty(isAttribute = true)
+  @Property(PropertyType.URL)
+  public String getHref() {
+    return href;
+  }
+
+  @Override
+  public void setHref(String href) {
+    this.href = href;
+  }
+
+  @Override
+  @Sortable(value = false)
+  @Gist(included = Include.FALSE)
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  @JacksonXmlProperty(localName = "access", namespace = DxfNamespaces.DXF_2_0)
+  public Access getAccess() {
+    return access;
+  }
+
+  @Override
+  public void setAccess(Access access) {
+    this.access = access;
+  }
+
+  @Override
+  public String getPropertyValue(IdScheme idScheme) {
+    if (idScheme.isNull() || idScheme.is(IdentifiableProperty.UID)) {
+      return uid;
+    } else if (idScheme.is(IdentifiableProperty.CODE)) {
+      return code;
+    } else if (idScheme.is(IdentifiableProperty.NAME)) {
+      return name;
+    } else if (idScheme.is(IdentifiableProperty.ID)) {
+      return id > 0 ? String.valueOf(id) : null;
+    }
+    return null;
+  }
+
+  @Override
+  public String getDisplayPropertyValue(IdScheme idScheme) {
+    if (idScheme.is(IdentifiableProperty.NAME)) {
+      return getDisplayName();
+    }
+    return getPropertyValue(idScheme);
+  }
+
+  // -------------------------------------------------------------------------
+  // hashCode, equals and toString
+  // -------------------------------------------------------------------------
+
+  @Override
+  public int hashCode() {
+    int result = getUid() != null ? getUid().hashCode() : 0;
+    result = 31 * result + (getCode() != null ? getCode().hashCode() : 0);
+    result = 31 * result + (getName() != null ? getName().hashCode() : 0);
+
+    return result;
+  }
+
+  /**
+   * Same real class (Hibernate proxies resolved) and the same {@code uid}, {@code code} and {@code
+   * name}, read through the getters.
+   */
+  @Override
+  public boolean equals(Object obj) {
+    return this == obj
+        || obj instanceof ProgramNotificationTemplate other
+            && getRealClass(this) == getRealClass(obj)
+            && Objects.equals(getUid(), other.getUid())
+            && Objects.equals(getCode(), other.getCode())
+            && Objects.equals(getName(), other.getName());
+  }
+
   @Override
   public String toString() {
     return MoreObjects.toStringHelper(this)
@@ -246,5 +608,107 @@ public class ProgramNotificationTemplate extends NotificationTemplateObject
         .add("messageTemplate", messageTemplate)
         .add("subjectTemplate", subjectTemplate)
         .toString();
+  }
+
+  // -------------------------------------------------------------------------
+  // Unsupported IdentifiableObject methods
+  // -------------------------------------------------------------------------
+
+  /** ProgramNotificationTemplate does not support created by, the table has no userid column. */
+  @Override
+  @Deprecated(since = "2.44")
+  @Gist(included = Include.FALSE)
+  @OpenApi.Property(UserPropertyTransformer.UserDto.class)
+  @JsonProperty
+  @JsonSerialize(using = UserPropertyTransformer.JacksonSerialize.class)
+  @JsonDeserialize(using = UserPropertyTransformer.JacksonDeserialize.class)
+  @PropertyTransformer(UserPropertyTransformer.class)
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  public User getCreatedBy() {
+    return null;
+  }
+
+  /** ProgramNotificationTemplate does not support created by, the table has no userid column. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void setCreatedBy(User createdBy) {
+    // Not supported
+  }
+
+  /** ProgramNotificationTemplate does not support created by, the table has no userid column. */
+  @Override
+  @Deprecated(since = "2.44")
+  @OpenApi.Ignore
+  @JsonProperty
+  @JsonSerialize(using = UserPropertyTransformer.JacksonSerialize.class)
+  @JsonDeserialize(using = UserPropertyTransformer.JacksonDeserialize.class)
+  @PropertyTransformer(UserPropertyTransformer.class)
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  public User getUser() {
+    return null;
+  }
+
+  /** ProgramNotificationTemplate does not support created by, the table has no userid column. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void setUser(User user) {
+    // Not supported
+  }
+
+  /** ProgramNotificationTemplate does not support sharing. */
+  @Override
+  @Deprecated(since = "2.44")
+  @Sortable(value = false)
+  @Gist(included = Include.FALSE)
+  @JsonProperty
+  @JacksonXmlProperty(namespace = DxfNamespaces.DXF_2_0)
+  public Sharing getSharing() {
+    return Sharing.empty();
+  }
+
+  /** ProgramNotificationTemplate does not support sharing. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void setSharing(Sharing sharing) {
+    // Not supported
+  }
+
+  /** ProgramNotificationTemplate does not support sharing. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void setOwner(String owner) {
+    // Not supported
+  }
+
+  /** ProgramNotificationTemplate does not support attribute values. */
+  @Override
+  @Deprecated(since = "2.44")
+  @OpenApi.Property(BaseIdentifiableObject.AttributeValue[].class)
+  @JsonProperty("attributeValues")
+  @JsonDeserialize(using = AttributeValuesDeserializer.class)
+  @JsonSerialize(using = AttributeValuesSerializer.class)
+  public AttributeValues getAttributeValues() {
+    return AttributeValues.empty();
+  }
+
+  /** ProgramNotificationTemplate does not support attribute values. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void setAttributeValues(AttributeValues attributeValues) {
+    // Not supported
+  }
+
+  /** ProgramNotificationTemplate does not support attribute values. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void addAttributeValue(String attributeUid, String value) {
+    // Not supported
+  }
+
+  /** ProgramNotificationTemplate does not support attribute values. */
+  @Override
+  @Deprecated(since = "2.44")
+  public void removeAttributeValue(String attributeId) {
+    // Not supported
   }
 }

@@ -226,7 +226,7 @@ public class ProgramStage extends BaseNameableObject implements MetadataObject {
   }
 
   @JsonProperty("notificationTemplates")
-  @JsonSerialize(contentAs = BaseIdentifiableObject.class)
+  @JsonSerialize(contentAs = IdentifiableObject.class)
   @JacksonXmlElementWrapper(localName = "notificationTemplates", namespace = DxfNamespaces.DXF_2_0)
   @JacksonXmlProperty(localName = "notificationTemplate", namespace = DxfNamespaces.DXF_2_0)
   public Set<ProgramNotificationTemplate> getNotificationTemplates() {
