@@ -35,6 +35,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ManyToOne;
 import java.util.List;
 import org.hisp.dhis.analytics.AggregationType;
 import org.hisp.dhis.common.BaseDimensionalItemObject;
@@ -54,11 +57,14 @@ import org.hisp.dhis.schema.annotation.Property;
 /**
  * @author Lars Helge Overland
  */
+@Embeddable
 @JacksonXmlRootElement(localName = "programDataElement", namespace = DxfNamespaces.DXF_2_0)
 public class ProgramDataElementDimensionItem extends BaseDimensionalItemObject
     implements EmbeddedObject, ValueTypedDimensionalItemObject {
+  @ManyToOne(fetch = FetchType.LAZY)
   private Program program;
 
+  @ManyToOne(fetch = FetchType.LAZY)
   private DataElement dataElement;
 
   // -------------------------------------------------------------------------

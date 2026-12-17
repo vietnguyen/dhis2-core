@@ -37,6 +37,9 @@ import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Objects;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ManyToOne;
 import java.util.List;
 import org.hisp.dhis.analytics.AggregationType;
 import org.hisp.dhis.common.BaseDimensionalItemObject;
@@ -54,11 +57,14 @@ import org.hisp.dhis.trackedentity.TrackedEntityAttribute;
 /**
  * @author Lars Helge Overland
  */
+@Embeddable
 @JacksonXmlRootElement(localName = "programAttributeDimension", namespace = DxfNamespaces.DXF_2_0)
 public class ProgramTrackedEntityAttributeDimensionItem extends BaseDimensionalItemObject
     implements EmbeddedObject {
+  @ManyToOne(fetch = FetchType.LAZY)
   private Program program;
 
+  @ManyToOne(fetch = FetchType.LAZY)
   private TrackedEntityAttribute attribute;
 
   public ProgramTrackedEntityAttributeDimensionItem() {}

@@ -44,6 +44,9 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
 import com.google.common.base.Objects;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ManyToOne;
 import java.util.List;
 import javax.annotation.Nonnull;
 import lombok.NoArgsConstructor;
@@ -66,12 +69,18 @@ import org.hisp.dhis.trackedentity.TrackedEntityAttribute;
  * {@link Option}. It's mainly used as a dimensional item ({@link DimensionalItemObject}), in
  * visualization objects. ie: {@link org.hisp.dhis.visualization.Visualization}
  */
+@Embeddable
 @NoArgsConstructor
 @JacksonXmlRootElement(localName = "programAttributeOptionDimension", namespace = DXF_2_0)
 public class ProgramTrackedEntityAttributeOptionDimensionItem extends BaseDimensionalItemObject
     implements EmbeddedObject {
+  @ManyToOne(fetch = FetchType.LAZY)
   private Program program;
+
+  @ManyToOne(fetch = FetchType.LAZY)
   private TrackedEntityAttribute attribute;
+
+  @ManyToOne(fetch = FetchType.LAZY)
   private Option option;
 
   public ProgramTrackedEntityAttributeOptionDimensionItem(

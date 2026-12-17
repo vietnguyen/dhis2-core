@@ -42,17 +42,35 @@ import static org.hisp.dhis.common.DataDimensionItemType.REPORTING_RATE;
 import static org.hisp.dhis.common.DataDimensionItemType.SUBEXPRESSION_DIMENSION_ITEM;
 import static org.hisp.dhis.common.DataDimensionItemType.VALIDATION_RULE;
 import static org.hisp.dhis.common.DxfNamespaces.DXF_2_0;
+import static org.hisp.dhis.hibernate.HibernateProxyUtils.getRealClass;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
+import com.google.common.base.MoreObjects;
 import com.google.common.collect.Lists;
+import jakarta.persistence.AssociationOverride;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hisp.dhis.dataelement.DataElement;
 import org.hisp.dhis.dataelement.DataElementOperand;
 import org.hisp.dhis.expressiondimensionitem.ExpressionDimensionItem;
@@ -69,6 +87,9 @@ import org.hisp.dhis.validation.ValidationRule;
 /**
  * @author Lars Helge Overland
  */
+@Entity
+@Table(name = "datadimensionitem")
+@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 @JacksonXmlRootElement(localName = "dataDimensionItem", namespace = DXF_2_0)
 public class DataDimensionItem {
   private static final Map<DataDimensionItemType, Class<? extends DimensionalItemObject>>
@@ -91,32 +112,131 @@ public class DataDimensionItem {
   public static final Set<Class<? extends DimensionalItemObject>> DATA_DIM_CLASSES =
       Set.copyOf(DATA_DIM_TYPE_CLASS_MAP.values());
 
+  @Id
+  @GeneratedValue(strategy = GenerationType.SEQUENCE)
+  @Column(name = "datadimensionitemid")
   private int id;
 
   // -------------------------------------------------------------------------
   // Data dimension objects
   // -------------------------------------------------------------------------
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "indicatorid",
+      foreignKey = @ForeignKey(name = "fk_datadimensionitem_indicatorid"))
   private Indicator indicator;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "dataelementid",
+      foreignKey = @ForeignKey(name = "fk_datadimensionitem_dataelementid"))
   private DataElement dataElement;
 
-  private DataElementOperand dataElementOperand;
+  @Embedded private DataElementOperandComponent dataElementOperand;
 
+  @Embedded
+  @AssociationOverride(
+      name = "dataSet",
+      joinColumns =
+          @JoinColumn(
+              name = "datasetid",
+              foreignKey = @ForeignKey(name = "fk_datadimensionitem_datasetid")))
+  @AttributeOverride(name = "metric", column = @Column(name = "metric", length = 50))
   private ReportingRate reportingRate;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "programindicatorid",
+      foreignKey = @ForeignKey(name = "fk_datadimensionitem_programindicatorid"))
   private ProgramIndicator programIndicator;
 
+  @Embedded
+  @AssociationOverride(
+      name = "program",
+      joinColumns =
+          @JoinColumn(
+              name = "programdataelement_programid",
+              foreignKey = @ForeignKey(name = "fk_datadimensionitem_programdataelement_programid")))
+  @AssociationOverride(
+      name = "dataElement",
+      joinColumns =
+          @JoinColumn(
+              name = "programdataelement_dataelementid",
+              foreignKey =
+                  @ForeignKey(name = "fk_datadimensionitem_programdataelement_dataelementid")))
   private ProgramDataElementDimensionItem programDataElement;
 
+  @Embedded
+  @AssociationOverride(
+      name = "program",
+      joinColumns =
+          @JoinColumn(
+              name = "programattribute_programid",
+              foreignKey = @ForeignKey(name = "fk_datadimensionitem_programattribute_programid")))
+  @AssociationOverride(
+      name = "attribute",
+      joinColumns =
+          @JoinColumn(
+              name = "programattribute_attributeid",
+              foreignKey = @ForeignKey(name = "fk_datadimensionitem_programattribute_attributeid")))
   private ProgramTrackedEntityAttributeDimensionItem programAttribute;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(
+      name = "expressiondimensionitemid",
+      foreignKey = @ForeignKey(name = "fk_datadimensionitem_expressiondimensionitemid"))
   private ExpressionDimensionItem expressionDimensionItem;
 
-  private SubexpressionDimensionItem subexpressionDimensionItem;
+  @Transient private SubexpressionDimensionItem subexpressionDimensionItem;
 
+  @Embedded
+  @AssociationOverride(
+      name = "program",
+      joinColumns =
+          @JoinColumn(
+              name = "programdataelementoption_programid",
+              foreignKey =
+                  @ForeignKey(name = "fk_datadimensionitem_programdataelementoption_programid")))
+  @AssociationOverride(
+      name = "dataElement",
+      joinColumns =
+          @JoinColumn(
+              name = "programdataelementoption_dataelementid",
+              foreignKey =
+                  @ForeignKey(
+                      name = "fk_datadimensionitem_programdataelementoption_dataelementid")))
+  @AssociationOverride(
+      name = "option",
+      joinColumns =
+          @JoinColumn(
+              name = "programdataelementoption_optionid",
+              foreignKey =
+                  @ForeignKey(name = "fk_datadimensionitem_programdataelementoption_optionid")))
   private ProgramDataElementOptionDimensionItem programDataElementOption;
 
+  @Embedded
+  @AssociationOverride(
+      name = "program",
+      joinColumns =
+          @JoinColumn(
+              name = "programattributeoption_programid",
+              foreignKey =
+                  @ForeignKey(name = "fk_datadimensionitem_programattributeoption_programid")))
+  @AssociationOverride(
+      name = "attribute",
+      joinColumns =
+          @JoinColumn(
+              name = "programattributeoption_attributeid",
+              foreignKey =
+                  @ForeignKey(name = "fk_datadimensionitem_programattributeoption_attributeid")))
+  @AssociationOverride(
+      name = "option",
+      joinColumns =
+          @JoinColumn(
+              name = "programattributeoption_optionid",
+              foreignKey =
+                  @ForeignKey(name = "fk_datadimensionitem_programattributeoption_optionid")))
   private ProgramTrackedEntityAttributeOptionDimensionItem programAttributeOption;
 
   // -------------------------------------------------------------------------
@@ -209,7 +329,7 @@ public class DataDimensionItem {
     } else if (dataElement != null) {
       return dataElement;
     } else if (dataElementOperand != null) {
-      return dataElementOperand;
+      return dataElementOperand.operand();
     } else if (reportingRate != null) {
       return reportingRate;
     } else if (programIndicator != null) {
@@ -312,6 +432,14 @@ public class DataDimensionItem {
     return true;
   }
 
+  @Override
+  public String toString() {
+    return MoreObjects.toStringHelper(getRealClass(this))
+        .add("id", getId())
+        .add("dataDimensionItemType", getDataDimensionItemType())
+        .toString();
+  }
+
   // -------------------------------------------------------------------------
   // Get and set methods
   // -------------------------------------------------------------------------
@@ -351,11 +479,12 @@ public class DataDimensionItem {
   @JsonSerialize(as = NameableObject.class)
   @JacksonXmlProperty(namespace = DXF_2_0)
   public DataElementOperand getDataElementOperand() {
-    return dataElementOperand;
+    return dataElementOperand == null ? null : dataElementOperand.operand();
   }
 
   public void setDataElementOperand(DataElementOperand dataElementOperand) {
-    this.dataElementOperand = dataElementOperand;
+    this.dataElementOperand =
+        dataElementOperand == null ? null : new DataElementOperandComponent(dataElementOperand);
   }
 
   @JsonProperty

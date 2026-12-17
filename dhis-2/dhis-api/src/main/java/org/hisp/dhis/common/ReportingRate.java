@@ -37,6 +37,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ManyToOne;
 import java.util.List;
 import org.hisp.dhis.dataset.DataSet;
 import org.hisp.dhis.legend.LegendSet;
@@ -46,12 +51,15 @@ import org.hisp.dhis.schema.annotation.Property;
 /**
  * @author Lars Helge Overland
  */
+@Embeddable
 @JacksonXmlRootElement(localName = "reportingRate", namespace = DxfNamespaces.DXF_2_0)
 public class ReportingRate extends BaseDimensionalItemObject implements EmbeddedObject {
   private static final String SPACED_DASH = " - ";
 
+  @ManyToOne(fetch = FetchType.LAZY)
   private DataSet dataSet;
 
+  @Enumerated(EnumType.STRING)
   private ReportingRateMetric metric;
 
   public ReportingRate() {}
