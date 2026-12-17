@@ -32,6 +32,7 @@ package org.hisp.dhis.datadimensionitem;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,6 +53,9 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.ComponentType;
 import org.hibernate.type.ManyToOneType;
 import org.hibernate.type.Type;
+import org.hisp.dhis.category.Category;
+import org.hisp.dhis.category.CategoryCombo;
+import org.hisp.dhis.category.CategoryOption;
 import org.hisp.dhis.category.CategoryOptionCombo;
 import org.hisp.dhis.category.CategoryService;
 import org.hisp.dhis.common.AnalyticalObjectStore;
@@ -185,49 +189,54 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
     assertInstanceOf(NoopOptimizer.class, generator.getOptimizer());
   }
 
+  /**
+   * Every reference column gets a different row, so a join column mapped onto the wrong component
+   * or property fails the comparison.
+   */
   @Test
   @DisplayName("every mapped property is written to its column and read back")
   void testColumnsRoundTrip() {
-    References refs = createAndSaveReferences('R');
+    References r1 = createAndSaveReferences('R');
+    References r2 = createAndSaveReferences('S');
+    References r3 = createAndSaveReferences('T');
+    References r4 = createAndSaveReferences('U');
     DataDimensionItem item = new DataDimensionItem();
-    item.setIndicator(refs.indicator());
-    item.setDataElement(refs.dataElement());
-    item.setDataElementOperand(new DataElementOperand(refs.dataElement(), refs.optionCombo()));
-    item.setReportingRate(new ReportingRate(refs.dataSet(), ReportingRateMetric.EXPECTED_REPORTS));
-    item.setProgramIndicator(refs.programIndicator());
-    item.setProgramDataElement(
-        new ProgramDataElementDimensionItem(refs.program(), refs.dataElement()));
+    item.setIndicator(r1.indicator());
+    item.setDataElement(r1.dataElement());
+    item.setDataElementOperand(new DataElementOperand(r2.dataElement(), r1.optionCombo()));
+    item.setReportingRate(new ReportingRate(r1.dataSet(), ReportingRateMetric.EXPECTED_REPORTS));
+    item.setProgramIndicator(r1.programIndicator());
+    item.setProgramDataElement(new ProgramDataElementDimensionItem(r1.program(), r3.dataElement()));
     item.setProgramAttribute(
-        new ProgramTrackedEntityAttributeDimensionItem(refs.program(), refs.attribute()));
-    item.setExpressionDimensionItem(refs.expression());
+        new ProgramTrackedEntityAttributeDimensionItem(r2.program(), r1.attribute()));
+    item.setExpressionDimensionItem(r1.expression());
     item.setProgramDataElementOption(
-        new ProgramDataElementOptionDimensionItem(
-            refs.program(), refs.dataElement(), refs.option()));
+        new ProgramDataElementOptionDimensionItem(r3.program(), r4.dataElement(), r1.option()));
     item.setProgramAttributeOption(
         new ProgramTrackedEntityAttributeOptionDimensionItem(
-            refs.program(), refs.attribute(), refs.option()));
+            r4.program(), r2.attribute(), r2.option()));
     store.save(item);
     entityManager.flush();
 
     Map<String, Object> expected = new HashMap<>();
-    expected.put("indicatorid", refs.indicator().getId());
-    expected.put("dataelementid", refs.dataElement().getId());
-    expected.put("dataelementoperand_dataelementid", refs.dataElement().getId());
-    expected.put("dataelementoperand_categoryoptioncomboid", refs.optionCombo().getId());
-    expected.put("datasetid", refs.dataSet().getId());
+    expected.put("indicatorid", r1.indicator().getId());
+    expected.put("dataelementid", r1.dataElement().getId());
+    expected.put("dataelementoperand_dataelementid", r2.dataElement().getId());
+    expected.put("dataelementoperand_categoryoptioncomboid", r1.optionCombo().getId());
+    expected.put("datasetid", r1.dataSet().getId());
     expected.put("metric", "EXPECTED_REPORTS");
-    expected.put("programindicatorid", refs.programIndicator().getId());
-    expected.put("programdataelement_programid", refs.program().getId());
-    expected.put("programdataelement_dataelementid", refs.dataElement().getId());
-    expected.put("programattribute_programid", refs.program().getId());
-    expected.put("programattribute_attributeid", refs.attribute().getId());
-    expected.put("expressiondimensionitemid", refs.expression().getId());
-    expected.put("programdataelementoption_programid", refs.program().getId());
-    expected.put("programdataelementoption_dataelementid", refs.dataElement().getId());
-    expected.put("programdataelementoption_optionid", refs.option().getId());
-    expected.put("programattributeoption_programid", refs.program().getId());
-    expected.put("programattributeoption_attributeid", refs.attribute().getId());
-    expected.put("programattributeoption_optionid", refs.option().getId());
+    expected.put("programindicatorid", r1.programIndicator().getId());
+    expected.put("programdataelement_programid", r1.program().getId());
+    expected.put("programdataelement_dataelementid", r3.dataElement().getId());
+    expected.put("programattribute_programid", r2.program().getId());
+    expected.put("programattribute_attributeid", r1.attribute().getId());
+    expected.put("expressiondimensionitemid", r1.expression().getId());
+    expected.put("programdataelementoption_programid", r3.program().getId());
+    expected.put("programdataelementoption_dataelementid", r4.dataElement().getId());
+    expected.put("programdataelementoption_optionid", r1.option().getId());
+    expected.put("programattributeoption_programid", r4.program().getId());
+    expected.put("programattributeoption_attributeid", r2.attribute().getId());
+    expected.put("programattributeoption_optionid", r2.option().getId());
     assertEquals(
         expected,
         jdbcTemplate.queryForMap(
@@ -239,32 +248,31 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
     clearSessionAndSecondLevelCache();
 
     DataDimensionItem reloaded = entityManager.find(DataDimensionItem.class, item.getId());
-    assertEquals(refs.indicator().getUid(), reloaded.getIndicator().getUid());
-    assertEquals(refs.dataElement().getUid(), reloaded.getDataElement().getUid());
-    assertEquals(
-        refs.dataElement().getUid(), reloaded.getDataElementOperand().getDataElement().getUid());
-    assertEquals(
-        refs.optionCombo().getUid(),
-        reloaded.getDataElementOperand().getCategoryOptionCombo().getUid());
-    assertEquals(refs.dataSet().getUid(), reloaded.getReportingRate().getDataSet().getUid());
+    assertEquals(r1.indicator().getUid(), reloaded.getIndicator().getUid());
+    assertEquals(r1.dataElement().getUid(), reloaded.getDataElement().getUid());
+    DataElementOperand operand = reloaded.getDataElementOperand();
+    assertEquals(r2.dataElement().getUid(), operand.getDataElement().getUid());
+    assertEquals(r1.optionCombo().getUid(), operand.getCategoryOptionCombo().getUid());
+    assertEquals(r1.dataSet().getUid(), reloaded.getReportingRate().getDataSet().getUid());
     assertEquals(ReportingRateMetric.EXPECTED_REPORTS, reloaded.getReportingRate().getMetric());
-    assertEquals(refs.programIndicator().getUid(), reloaded.getProgramIndicator().getUid());
-    assertEquals(refs.program().getUid(), reloaded.getProgramDataElement().getProgram().getUid());
-    assertEquals(
-        refs.dataElement().getUid(), reloaded.getProgramDataElement().getDataElement().getUid());
-    assertEquals(refs.program().getUid(), reloaded.getProgramAttribute().getProgram().getUid());
-    assertEquals(refs.attribute().getUid(), reloaded.getProgramAttribute().getAttribute().getUid());
-    assertEquals(refs.expression().getUid(), reloaded.getExpressionDimensionItem().getUid());
+    assertEquals(r1.programIndicator().getUid(), reloaded.getProgramIndicator().getUid());
+    ProgramDataElementDimensionItem programDataElement = reloaded.getProgramDataElement();
+    assertEquals(r1.program().getUid(), programDataElement.getProgram().getUid());
+    assertEquals(r3.dataElement().getUid(), programDataElement.getDataElement().getUid());
+    ProgramTrackedEntityAttributeDimensionItem programAttribute = reloaded.getProgramAttribute();
+    assertEquals(r2.program().getUid(), programAttribute.getProgram().getUid());
+    assertEquals(r1.attribute().getUid(), programAttribute.getAttribute().getUid());
+    assertEquals(r1.expression().getUid(), reloaded.getExpressionDimensionItem().getUid());
     ProgramDataElementOptionDimensionItem dataElementOption =
         reloaded.getProgramDataElementOption();
-    assertEquals(refs.program().getUid(), dataElementOption.getProgram().getUid());
-    assertEquals(refs.dataElement().getUid(), dataElementOption.getDataElement().getUid());
-    assertEquals(refs.option().getUid(), dataElementOption.getOption().getUid());
+    assertEquals(r3.program().getUid(), dataElementOption.getProgram().getUid());
+    assertEquals(r4.dataElement().getUid(), dataElementOption.getDataElement().getUid());
+    assertEquals(r1.option().getUid(), dataElementOption.getOption().getUid());
     ProgramTrackedEntityAttributeOptionDimensionItem attributeOption =
         reloaded.getProgramAttributeOption();
-    assertEquals(refs.program().getUid(), attributeOption.getProgram().getUid());
-    assertEquals(refs.attribute().getUid(), attributeOption.getAttribute().getUid());
-    assertEquals(refs.option().getUid(), attributeOption.getOption().getUid());
+    assertEquals(r4.program().getUid(), attributeOption.getProgram().getUid());
+    assertEquals(r2.attribute().getUid(), attributeOption.getAttribute().getUid());
+    assertEquals(r2.option().getUid(), attributeOption.getOption().getUid());
   }
 
   @Test
@@ -332,6 +340,11 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
 
     assertNull(
         entityManager.find(DataDimensionItem.class, item.getId()).getSubexpressionDimensionItem());
+  }
+
+  @Test
+  @DisplayName("the references and the components are the mapped properties")
+  void testMappedProperties() {
     assertEquals(
         Set.copyOf(concat(REFERENCES, COMPONENTS)), Set.of(persister().getPropertyNames()));
   }
@@ -340,10 +353,11 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
   @DisplayName("every property is nullable")
   void testNullability() {
     EntityPersister persister = persister();
+    String[] names = persister.getPropertyNames();
     boolean[] nullable = persister.getPropertyNullability();
 
-    for (String property : persister.getPropertyNames()) {
-      assertTrue(nullable[propertyIndex(persister, property)], property);
+    for (int i = 0; i < names.length; i++) {
+      assertTrue(nullable[i], names[i]);
     }
   }
 
@@ -427,6 +441,8 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
     store.save(byElement);
     store.save(byOperand);
     entityManager.flush();
+    assertNotEquals(
+        categoryService.getDefaultCategoryOptionCombo().getId(), refs.optionCombo().getId());
 
     assertEquals(
         List.of(byElement.getId()),
@@ -493,7 +509,14 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
     manager.save(indicator);
     DataElement dataElement = createDataElement(c);
     manager.save(dataElement);
-    CategoryOptionCombo optionCombo = categoryService.getDefaultCategoryOptionCombo();
+    CategoryOption categoryOption = createCategoryOption(c);
+    manager.save(categoryOption);
+    Category category = createCategory(c, categoryOption);
+    manager.save(category);
+    CategoryCombo categoryCombo = createCategoryCombo(c, category);
+    manager.save(categoryCombo);
+    CategoryOptionCombo optionCombo = createCategoryOptionCombo(categoryCombo, categoryOption);
+    manager.save(optionCombo);
     DataSet dataSet =
         createDataSet(c, periodService.reloadPeriodType(PeriodType.getPeriodTypeByName("Monthly")));
     manager.save(dataSet);
@@ -546,10 +569,6 @@ class DataDimensionItemStoreTest extends PostgresIntegrationTestBase {
         .unwrap(SessionFactoryImplementor.class)
         .getMetamodel()
         .entityPersister(DataDimensionItem.class);
-  }
-
-  private static int propertyIndex(EntityPersister persister, String property) {
-    return List.of(persister.getPropertyNames()).indexOf(property);
   }
 
   /** Reloads must hit the database, not the second-level cache. */
